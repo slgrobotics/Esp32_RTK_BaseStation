@@ -48,6 +48,9 @@ void setupGNSS()
     delay(1000);
   }
   
+  // Match the Holybro SiK telemetry radio on the F9P UART2 output.
+  myGNSS.setSerialRate(57600, COM_PORT_UART2);
+
   myGNSS.setI2COutput(COM_TYPE_UBX | COM_TYPE_NMEA | COM_TYPE_RTCM3); // UBX+RTCM3 is not a valid option so we enable all three.
 
   myGNSS.setNavigationFrequency(1); // Set output in Hz. RTCM rarely benefits from >1Hz.
