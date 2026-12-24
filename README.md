@@ -33,10 +33,13 @@ See the `secrets.h` tab for credentials. Set your own values for your Wi-Fi netw
 
 Thank you for your interest.
 
+Check [this guide](https://github.com/slgrobotics/Esp32_RTK_BaseStation/blob/main/Sketchbook/README.md) for details.
+
 -- Sergei Grichine
 
 ## Check these links:
 
+- https://github.com/slgrobotics/Esp32_RTK_BaseStation/blob/main/Sketchbook/README.md
 - http://rtk2go.com - RTK Casters home page
 - http://rtk2go.com:2101/SNIP::N-AGENT - agents list
 - http://rtk2go.com:2101/SNIP::STATUS - current status
