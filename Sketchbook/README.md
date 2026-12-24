@@ -181,8 +181,26 @@ apply the settings if the displayed changes look correct.
 
 ```bash
 cd ~/Esp32_RTK_BaseStation/Sketchbook
-python3 set_radios.py --netid 26
-python3 set_radios.py --netid 26 --apply
+python3 set_radios.py --netid 26 --remote --apply
+remote SiK 1.9 on HM-TRP
+  S1 SERIAL_SPEED: 57
+  S2 AIR_SPEED: 128
+  S3 NETID: 26
+  S5 ECC: 0
+  S6 MAVLINK: 0
+  S7 OPPRESEND: 0
+  S14 RTSCTS: 0
+/dev/ttyUSB0 SiK 1.9 on HM-TRP
+  S1 SERIAL_SPEED: 57
+  S2 AIR_SPEED: 128
+  S3 NETID: 26
+  S5 ECC: 0
+  S6 MAVLINK: 0
+  S7 OPPRESEND: 0
+  S14 RTSCTS: 0
+remote saved to EEPROM
+/dev/ttyUSB0 saved to EEPROM
+Verified both configurations after reboot and received a remote RTI5 reply.
 ```
 
 Use a different `--netid` (0–255) for each independent pair. The existing
@@ -200,8 +218,9 @@ USB baud rate. Both directly connected radios must start at the same baud.
 
 **One USB cable** works when the second radio is powered and already
 linked to the first. Connect only the first radio to the computer.
-The script uses SiK remote commands to reach the second. Keep other
-radios on the same network powered off to avoid addressing the wrong peer.
+The script uses SiK remote commands to reach the second. 
+
+> **Important:** Keep other radios on the same network powered off to avoid addressing the wrong peer.
 
 ```bash
 python3 set_radios.py --port /dev/ttyUSB0 --remote --netid 26
@@ -248,7 +267,60 @@ contents. Each direction has its own loss and one-way delay statistics,
 including USB latency.
 
 ```bash
-python3 test_radios.py
+python3 test_radios.py --seconds 1800
+/dev/ttyUSB0 SiK 1.9 on HM-TRP
+  S0 FORMAT=25
+  S1 SERIAL_SPEED=57
+  S2 AIR_SPEED=128
+  S3 NETID=26
+  S4 TXPOWER=20
+  S5 ECC=0
+  S6 MAVLINK=0
+  S7 OPPRESEND=0
+  S8 MIN_FREQ=915000
+  S9 MAX_FREQ=928000
+  S10 NUM_CHANNELS=50
+  S11 DUTY_CYCLE=100
+  S12 LBT_RSSI=0
+  S13 MANCHESTER=0
+  S14 RTSCTS=0
+  S15 MAX_WINDOW=131
+ATI7
+L/R RSSI: 172/173  L/R noise: 70/70 pkts: 16540  txe=0 rxe=0 stx=0 srx=0 ecc=0/0 temp=33 dco=0
+/dev/ttyUSB1 SiK 1.9 on HM-TRP
+  S0 FORMAT=25
+  S1 SERIAL_SPEED=57
+  S2 AIR_SPEED=128
+  S3 NETID=26
+  S4 TXPOWER=20
+  S5 ECC=0
+  S6 MAVLINK=0
+  S7 OPPRESEND=0
+  S8 MIN_FREQ=915000
+  S9 MAX_FREQ=928000
+  S10 NUM_CHANNELS=50
+  S11 DUTY_CYCLE=100
+  S12 LBT_RSSI=0
+  S13 MANCHESTER=0
+  S14 RTSCTS=0
+  S15 MAX_WINDOW=131
+ATI7
+L/R RSSI: 172/172  L/R noise: 69/59 pkts: 16537  txe=0 rxe=4 stx=0 srx=0 ecc=0/0 temp=37 dco=0
+Requested duration 1800s
+Payload test at 5 packets/s per direction. Delay is one-way, including USB.
+60s valid/sent: 300/301 300/301
+120s valid/sent: 600/601 600/601
+180s valid/sent: 900/901 900/901
+240s valid/sent: 1200/1201 1200/1201
+   ...
+1620s valid/sent: 8100/8101 8100/8101
+1680s valid/sent: 8400/8401 8400/8401
+1740s valid/sent: 8700/8701 8700/8701
+/dev/ttyUSB0 -> /dev/ttyUSB1: sent=9000 valid=9000 missing=0 loss=0.00% duplicates=0 malformed/unexpected=0 valid bytes/s=365.0 longest silence=0.271s
+  Delay ms: mean=56.6 p95=86.7 max=142.0
+/dev/ttyUSB1 -> /dev/ttyUSB0: sent=9000 valid=9000 missing=0 loss=0.00% duplicates=0 malformed/unexpected=0 valid bytes/s=365.0 longest silence=0.270s
+  Delay ms: mean=56.8 p95=86.8 max=94.4
+PASS
 ```
 
 The default ports are `/dev/ttyUSB0` and `/dev/ttyUSB1`. To use other
@@ -288,6 +360,8 @@ USB0 <----------> | USB       | <~~ RF link ~~> |          TX |---+
 ```bash
 python3 test_radios.py --loopback
 ```
+> **Note:** in my tests the external UART does not return payloads, and the test fails.
+> The jumper must be closed only after the radio is powered and green light indicates stable link.
 
 The remote radio outputs each received packet on TX. The jumper feeds it
 back into RX for retransmission. The local radio checks the returned
