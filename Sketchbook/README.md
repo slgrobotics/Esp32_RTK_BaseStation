@@ -20,6 +20,8 @@ Back to [Main Project Home](https://github.com/slgrobotics/articubot_one/wiki)
   - [Hardware loopback](#hardware-loopback)
   - [Read the test results](#read-the-test-results)
 - [Check the correction streams](#check-the-correction-streams)
+  - [Capture live RTCM over USB](#capture-live-rtcm-over-usb)
+  - [Interpret the RTCM reports](#interpret-the-rtcm-reports)
 
 -------------
 
@@ -485,6 +487,83 @@ the workstation, 8,678 of 9,360 expected frames passed CRC checks (7.29%
 loss). All four constellations were present in 1,498 of 1,800 epochs
 (83.22%). No lockups occurred during that run, though earlier tests
 required a local radio restart.
+
+### Capture live RTCM over USB
+
+Use [test_rtcm.py](https://github.com/slgrobotics/Esp32_RTK_BaseStation/blob/main/Sketchbook/test_rtcm.py)
+to check the corrections that reach the receiving radio. Leave the base
+station transmitting, connect the receiver to USB, and close any other
+program using its serial port. The test listens without sending radio
+commands. It requires Python 3 and pySerial (`sudo apt install python3-serial`
+on Ubuntu).
+
+For a 30-minute capture on `/dev/ttyUSB0` at 57600 baud, run
+
+```bash
+cd ~/Esp32_RTK_BaseStation/Sketchbook
+python3 test_rtcm.py
+```
+
+For a five-minute check on a different port with a custom output directory, run
+
+```bash
+python3 test_rtcm.py --port /dev/ttyUSB1 --baud 57600 --minutes 5 --output ~/rtcm-tests
+```
+
+Use the receiving radio’s UART baud rate. The script prints the capture
+directory at startup and reports every minute, even during silence. It
+retries after a disconnect and uses the USB serial ID when available.
+The test clock keeps running during outages. Press Ctrl+C to finish early
+and save a partial summary.
+
+Each run creates a timestamped directory under `~/radio-captures/` or
+the selected `--output` directory. It contains `stream.bin` (raw bytes),
+`frames.tsv` (valid frames with arrival times and byte offsets),
+`minutes.txt` (interval reports) and `summary.txt` (whole-run totals).
+
+### Interpret the RTCM reports
+
+For this base station, expect **312 valid frames and 60 complete epochs
+per full minute**. An epoch is one measurement time. The analyzer groups
+observations by station and GNSS time. It uses `--leap-seconds 18` by
+default to align GLONASS with GPS time.
+
+| Message | Expected per minute | What it contributes |
+| --- | ---: | --- |
+| 1077, 1087, 1097, 1127 | 60 each | GPS, GLONASS, Galileo and BeiDou observations, respectively |
+| 4072 | 60 total | The analyzer counts all subtypes together and lists them separately in the summary |
+| 1005, 1230 | 6 each | Reference station coordinates and GLONASS biases |
+
+The schedule assumes one 4072 per second. The saved 500 mW capture contained
+only 4072.1, even though the sketch requests both subtypes.
+
+- **Valid** counts frames that passed CRC24Q. **CRC rejects** counts failed
+  frame candidates. A damaged header can hide a frame entirely, so the
+  summary estimates missing frames from each type’s expected count.
+- **Complete** requires all four observation types. For example,
+  `complete=58/60 observed` means two epochs were partial. In contrast,
+  `complete=58/58 observed, ~60 expected` suggests two epochs were absent.
+  A capture boundary can split an epoch. Use the whole-run summary to
+  assess completeness across minute boundaries.
+- **Max silence** measures the longest wait for a valid frame, including
+  USB downtime. Gaps near one second are normal for this 1 Hz stream.
+  If the cumulative USB disconnect count rises, check hub power and cabling
+  first. With a stable USB connection, check the radio link and base output
+  for longer gaps. Bytes with zero valid frames warrant a baud-rate check.
+
+**Example from the later 500 mW run after replacing the hub power supply.**
+Over 30 minutes, 9,325 of 9,360 expected frames passed CRC checks
+(0.37% estimated loss). All 1,800 epochs appeared and 1,776 were complete
+(98.67%). The longest silence was 0.998 seconds, with no USB disconnects.
+This result triggers `CHECK STREAM` because 24 epochs lacked at least one
+constellation. The receiver-side capture alone cannot locate the loss.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | `PASS` — expected epoch count, all epochs complete, no frame deficits, CRC rejects or USB disconnects |
+| 1 | `CHECK STREAM` — review the counts, gaps and disconnects above |
+| 2 | Invalid arguments or setup error, such as an unavailable port at startup |
+| 130 | Interrupted with Ctrl+C |
 
 -----------------------
 
