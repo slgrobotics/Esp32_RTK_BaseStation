@@ -127,8 +127,10 @@ unsigned long cntErrsSentRTCM_ms = 0;
 
 unsigned long long serverBytesSent = 0; // RTCM bytes accepted by the NTRIP socket since boot
 
-// have a volatile FIFO to buffer RCTMs. GNSS library is unlikely to use interrupts unsafely, but still:
-CircularBuffer<byte,2048> rtcms;    
+RtcmFifo rtcms;
+DropStats drops;
+uint64_t sessionStartedMs = 0, lastErrorMs = 0;
+unsigned casterSessions = 0;
 
 // Have a FIFO to log connection attempts, successful or not. Logs time in ms.
 // When this queue is overfilled (after 512 attempts in 24 hours), we'll wait in doghouse.
@@ -140,7 +142,7 @@ unsigned int failedCasterConnectionAttempts = 0;  // for Caster fast-reconnectin
 char traceBuffer[512];
 char stationError[112] = "None";
 uint64_t lastInputMs = 0, lastPvtMs = 0;
-unsigned long inputBytes = 0, droppedBytes = 0;
+uint64_t inputBytes = 0;
 int satellitesUsed = -1;
 
 uint64_t uptimeMs() { return esp_timer_get_time() / 1000; }
@@ -175,7 +177,7 @@ void setup()
 
   lastReport_ms = millis();
   lastReceivedRTCM_ms = millis() - 100000;  // make sure we don't think we have RTCMs at start
-  lastSentRTCM_ms = millis() - 100000;
+  lastSentRTCM_ms = millis();
 }
 
 enum States {
@@ -230,6 +232,10 @@ void loop()
   }
   else if (state != STATE_GETTING_RTCM && !isWifiConnected())
   {
+    if (state == STATE_WORKING) {
+      Error("Wi-Fi disconnected during streaming");
+      closeCasterConnection();
+    }
     state = STATE_CONNECTING_TO_WIFI;
   }
 
@@ -250,6 +256,10 @@ void loop()
   if (_now - lastReport_ms > reportInterval_ms)
   {
     lastReport_ms += reportInterval_ms;
+    drops.advance(uptimeMs());
+    Serial.printf("FIFO %u/%u peak=%u overflow WORKING=%llu other=%llu last10min=%u discarded=%llu\n",
+                  rtcms.used, RtcmFifo::capacity, rtcms.peak, drops.working, drops.offline,
+                  drops.recent, rtcms.discarded);
     snprintf(traceBuffer, sizeof(traceBuffer), "FYI: STATE: %s  Minutes up: %llu  Total sent: %llu  connectionAttempts: %d\n",
                                                 StateStrings[state], (unsigned long long)(uptimeMs() / 60000), serverBytesSent, connectionAttempts.size());
     Trace(traceBuffer);
@@ -260,6 +270,7 @@ void loop()
   {
     // after purging, the queue is still full. We were really bad in the last 24 hours.
     // if too many attempts to connect to caster in 24 hours, we have to disconnect and wait "in doghouse":
+    if (state == STATE_WORKING) closeCasterConnection();
     state = STATE_IN_DOGHOUSE;
   }
 

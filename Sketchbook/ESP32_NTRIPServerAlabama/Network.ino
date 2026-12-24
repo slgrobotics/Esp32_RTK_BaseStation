@@ -38,6 +38,7 @@ const char *mySsid()
 void closeCasterConnection()
 {
   Trace("IP: closing Caster connection");
+  sessionStartedMs = 0;
   client.stop();
   displayCasterIsConnected(false);
 }
@@ -60,7 +61,7 @@ bool isWifiConnected()
  */
 byte tryConnectToCaster()
 {
-  if (client.connected())
+  if (sessionStartedMs && client.connected())
   {
     return 0; // No need to connect, already connected
   }
@@ -91,7 +92,12 @@ byte tryConnectToCaster()
   Trace(traceBuffer);
   
   // send Caster credentials:
-  client.write(serverBuffer, strlen(serverBuffer));
+  const size_t requestLength = strlen(serverBuffer);
+  if (client.write((const uint8_t *)serverBuffer, requestLength) != requestLength) {
+    Error("Incomplete NTRIP source request");
+    closeCasterConnection();
+    return 10;
+  }
 
   // Wait for response, but not too long:
   while (client.available() == 0)    // any bytes available from Caster?
@@ -150,29 +156,29 @@ byte tryConnectToCaster()
  */
 int tryServe()
 {
-  // processRTCM() fills the FIFO queue. We empty it here.
-
-  int didSend = 0;
-  
-  while(!rtcms.isEmpty() && client.connected())
-  {
-    if (isIdleSwitchOn()) // switch up prevents sending, closes connection.
-    {
+  bool sent = false;
+  while (!rtcms.isEmpty()) {
+    if (isIdleSwitchOn()) {
       closeCasterConnection();
       return 11;
     }
-    
-    byte outgoing = rtcms.pop();
-
-    if (client.write(outgoing) != 1) {
+    if (!client.connected()) break;
+    // Send a short final block immediately. A partial write leaves the
+    // unaccepted suffix at the head, in order, for the next write.
+    const unsigned accepted = rtcms.writeBlock(client);
+    if (!accepted) {
+      Error("NTRIP socket write failed");
       closeCasterConnection();
       return 10;
     }
-    serverBytesSent++;
-    didSend = 1;
-
+    serverBytesSent += accepted;
     lastSentRTCM_ms = millis();
+    sent = true;
   }
-
-  return client.connected() ? didSend : 10;
+  if (!rtcms.isEmpty() || !client.connected()) {
+    Error("Caster disconnected");
+    closeCasterConnection();
+    return 10;
+  }
+  return sent ? 1 : 0;
 }

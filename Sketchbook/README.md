@@ -15,6 +15,7 @@ Back to [Main Project Home](https://github.com/slgrobotics/articubot_one/wiki)
 - [Configure a pair of Holybro SiK radios](#configure-a-pair-of-holybro-sik-radios)
 - [Test the radio pair](#test-the-radio-pair)
   - [Two USB radios](#two-usb-radios)
+  - [Payload size sweep](#payload-size-sweep)
   - [Powered remote radio](#powered-remote-radio)
   - [Hardware loopback](#hardware-loopback)
   - [Read the test results](#read-the-test-results)
@@ -144,6 +145,30 @@ The station uses automatic NAV-PVT updates for satellite counts. A missing
 or stale update shows as unavailable. The RTCM monitor measures byte flow.
 Use the stream checks below to confirm message integrity.
 
+**Reading the FIFO and NTRIP statistics.** The ESP32 queues up to 8,192
+RTCM bytes and writes up to 512 bytes at a time. It sends a partial block
+immediately and removes only the bytes accepted by the socket. After
+reconnecting it discards queued corrections and starts a fresh ten-second
+timeout window.
+
+- FIFO occupancy is the current byte count. Peak is the highest occupancy
+  since boot. A full queue rejects incoming bytes.
+- Total FIFO drops count rejected bytes since boot. The report separates
+  drops in `WORKING` from drops in all other states. The rolling ten-minute
+  count covers both groups. Serial Monitor prints the same counters every
+  ten minutes.
+- Queue clears count discarded bytes separately, including idle time,
+  reconnects and retry delays. They do not increase the overflow counters.
+- Compare RTCM input and NTRIP output over the last completed sampling
+  interval (normally five seconds). The output rate and MB total measure
+  socket writes. Check the mountpoint separately for valid frames.
+- Connection uptime starts at caster acceptance. Reconnection count excludes
+  the first successful session. Error age helps distinguish a previous
+  failure from a current outage.
+
+Each report is a snapshot taken when the event occurs. Persistent increases
+in drops while `WORKING` warrant checking the network and socket throughput.
+
 **Throttling.** Each RTCM or NTRIP outage gets one alert and one recovery.
 After recovery, that service has a 30-minute cooldown. A new outage that
 persists through the cooldown can trigger another alert. Wi-Fi recovery
@@ -181,32 +206,25 @@ apply the settings if the displayed changes look correct.
 
 ```bash
 cd ~/Esp32_RTK_BaseStation/Sketchbook
-python3 set_radios.py --netid 26 --remote --apply
-remote SiK 1.9 on HM-TRP
-  S1 SERIAL_SPEED: 57
-  S2 AIR_SPEED: 128
-  S3 NETID: 26
-  S5 ECC: 0
-  S6 MAVLINK: 0
-  S7 OPPRESEND: 0
-  S14 RTSCTS: 0
-/dev/ttyUSB0 SiK 1.9 on HM-TRP
-  S1 SERIAL_SPEED: 57
-  S2 AIR_SPEED: 128
-  S3 NETID: 26
-  S5 ECC: 0
-  S6 MAVLINK: 0
-  S7 OPPRESEND: 0
-  S14 RTSCTS: 0
-remote saved to EEPROM
-/dev/ttyUSB0 saved to EEPROM
-Verified both configurations after reboot and received a remote RTI5 reply.
+python3 set_radios.py --netid 234 --max-window 131
+python3 set_radios.py --netid 234 --max-window 131 --apply
 ```
 
-Use a different `--netid` (0–255) for each independent pair. The existing
-base station uses **25**. The second pair uses **26**. Both ends of a pair
-must match. Always include `--netid 26` for the second pair. Omitting it
-with `--apply` sets the radios back to the default network **25**.
+**Choose one NETID (S3) per pair.** Dragger’s 500 mW pair uses **234**,
+chosen at random. The 100 mW pair uses **26**. Always specify the pair’s
+ID. Omitting `--netid` with `--apply` resets both radios to **25**, the
+factory default shared by many radios.
+
+For a new pair, pick an unused ID once, record it, and use it on both ends.
+For example, this command draws an ID from 0–255 excluding 25, 26 and 234.
+
+```bash
+python3 -c 'import secrets; print(secrets.choice(sorted(set(range(256)) - {25, 26, 234})))'
+```
+
+A random ID reduces the chance of accidentally joining a nearby factory-default
+network or sending remote commands to the wrong peer. IDs can still collide.
+NETID provides no encryption or authentication and cannot prevent RF interference.
 
 When other radios already use the factory network, commission the new
 pair directly over USB before using remote commands. A remote reply on
@@ -234,6 +252,7 @@ The script targets the profile on both radios.
 | SERIAL_SPEED | 57 (57600 baud) |
 | AIR_SPEED | 128 kbps |
 | NETID | 25 by default, overridden with `--netid` |
+| MAX_WINDOW | 131 ms by default, overridden with `--max-window` |
 | ECC, MAVLINK, OPPRESEND, RTSCTS | 0 (disabled) |
 
 Other settings, including transmit power and frequency limits, are
@@ -242,6 +261,23 @@ reboots both, compares the settings and checks for a remote `RTI5` reply.
 The two saves are independent. If interrupted or if the remote radio
 does not answer, connect both over USB and preview again. A successful
 readback confirms radio communication. Check RTCM reception separately.
+
+**MAX_WINDOW (S15)** caps how long each radio can transmit before the
+other gets a turn. SiK calculates the actual window from the link settings.
+Even one-way RTCM traffic shares airtime this way. While the base radio
+waits, incoming correction bytes accumulate in its serial buffer.
+
+A shorter window can reduce waiting and buffer pressure, but more frequent
+turnarounds cost airtime. Very short windows may leave too little time to
+send a packet. Keep **131 ms** as the baseline. The baud sweeps alone do
+not establish that the window caused the missing bytes.
+
+To preview a 64 ms experiment on Dragger, run
+`python3 set_radios.py --netid 234 --max-window 64`. Adding `--apply`
+writes the full profile to both radios. Compare burst loss and delivery
+delay with the payload size sweep, then check actual RTCM reception.
+To restore the baseline, use `python3 set_radios.py --netid 234 --apply`.
+Omitting `--max-window` targets 131 ms even if a different value was saved.
 
 ## Test the radio pair
 
@@ -255,7 +291,7 @@ signal diagnostics. It leaves the radio settings unchanged.
 cd ~/Esp32_RTK_BaseStation/Sketchbook
 ```
 
-All modes default to **300 seconds** of testing at **57600 baud**.
+All modes default to **57600 baud**. Timed tests run for **300 seconds** by default.
 Use `--seconds 60` for a one-minute test or `--duration 1800` for half
 an hour. Set the local port with `--port` and the UART speed with `--baud`.
 
@@ -327,6 +363,47 @@ The default ports are `/dev/ttyUSB0` and `/dev/ttyUSB1`. To use other
 ports, supply both paths, for example
 `python3 test_radios.py --port /dev/ttyUSB2 --second /dev/ttyUSB3`.
 
+### Payload size sweep
+
+Use `--size-sweep` to find which burst sizes arrive intact. Connect the
+local SiK radio to USB0 (A). USB1 (B) can be the second radio's USB port
+or a 3.3 V TTL adapter connected to the externally powered remote radio.
+For the adapter setup, remove the loopback jumper. Connect adapter TX to
+radio RX, adapter RX to radio TX, and ground to ground. Leave adapter
+power disconnected. The script reads both radios' settings through A.
+
+```bash
+python3 test_radios.py --size-sweep
+python3 test_radios.py --size-sweep --trials 5 --port /dev/ttyUSB0 --second /dev/ttyUSB1
+```
+
+Each size gets 30 trials per direction by default. The script alternates
+A → B and B → A, sending a fresh binary payload each time. Sizes in bytes
+are 1, 16, 32, 64, 128, 192, 224, 240, 250, 255, 256, 300, 512, 850 and
+1024. The default sweep takes about five minutes at 57600 baud. Use
+`--trials` to change the sample count. The sweep runs separately from
+`--seconds`, `--remote` and `--loopback`.
+
+For each burst the receiver listens for the UART transmission time plus
+250 ms. **Exact** means every byte matched. **Short** means some bytes
+arrived but fewer than expected. **Empty** means no bytes arrived.
+**Other** covers wrong contents or extra bytes. **Burst loss** counts
+every trial that was not exact, even if only one byte was missing.
+**RX/TX bytes** includes partial data. **Mean ms** measures time from
+the host write to the last read of each exact burst, including USB delays.
+
+A burst is one serial write. The radios can split it across RF packets.
+A failed 850-byte trial therefore does not imply that an entire second
+of RTCM data was lost.
+
+**Bench result on the Holybro V3 100 mW pair.** With SiK 1.9, NETID 26,
+AIR_SPEED 128, ECC and MAVLINK off, and a 57600 baud FTDI adapter on B,
+all 360 bursts at the six tested sizes through 192 bytes arrived intact.
+The first short bursts occurred at 224 bytes. Across all sizes, 175 of
+900 bursts arrived short (19.44%), with 667 of 260,640 bytes missing
+(0.26%). At 850 bytes, 19 of 30 bursts arrived intact in each direction.
+This run does not establish a fixed buffer limit or a cause for the loss.
+
 ### Powered remote radio
 
 Connect the local radio to USB and power the remote radio. Leave the
@@ -370,8 +447,8 @@ before reconnecting the GPS. Only a simulated echo has been tested so far.
 
 ### Read the test results
 
-All modes report loss, longest silence, and mean, 95th-percentile and
-maximum delay. Payload tests also report valid bytes per second,
+Timed modes report loss, longest silence, and mean, 95th-percentile and
+maximum delay. Timed payload tests also report valid bytes per second,
 duplicates and malformed or unexpected data. A missing reply or packet
 is enough to fail the test.
 

@@ -61,7 +61,11 @@ void workTheStateMachine()
           failedCasterConnectionAttempts = 0;
           displayCasterIsConnected(true);
 
-          // we just connected, need to clear the buffer (which was possibly overfilled)
+          // Start a new timeout window. The preceding session may be hours old.
+          sessionStartedMs = uptimeMs();
+          ++casterSessions;
+          lastSentRTCM_ms = millis();
+          // Never send corrections queued before the new connection.
           rtcms.clear();
 
           state = STATE_WORKING;
@@ -109,6 +113,7 @@ void workTheStateMachine()
           // RTK2Go will ban your IP address if you abuse it. See http://www.rtk2go.com/how-to-get-your-ip-banned/
           // So let's not leave the socket open/hanging without data
           _now = millis();
+          if (uptimeMs() - sessionStartedMs <= maxTimeBeforeHangup_ms) break;
           if (_now - lastReceivedRTCM_ms > maxTimeBeforeHangup_ms)
           {
             Error("RTCM timeout. Disconnecting...");
@@ -118,7 +123,7 @@ void workTheStateMachine()
             state = STATE_BREAK_FOR_NO_RTCM;
           }
           
-          if (_now - lastSentRTCM_ms > maxTimeBeforeHangup_ms)
+          else if (_now - lastSentRTCM_ms > maxTimeBeforeHangup_ms)
           {
             // this could be IP provider outage, while WiFi is on, Internet is not available:
             Error("Send to caster timeout. Disconnecting...");
@@ -151,6 +156,8 @@ void workTheStateMachine()
       break;
 
     case STATE_BREAK_FOR_NO_RTCM:   // We didn't have RTCMs for 10 seconds, so we disconnected from caster and are waiting 
+      // The connection is closed. Stale data cannot be replayed after the break.
+      rtcms.clear();
       displayStateOnBreakNoRtcm();
       delay(100);
 
@@ -163,6 +170,7 @@ void workTheStateMachine()
       break;
 
     case STATE_IN_DOGHOUSE:   // We exceeded failed connections 24-hour quota and have to wait to avoid being banned.
+      rtcms.clear();
       displayStateDoghouse();
 
       if(state != state_prev)

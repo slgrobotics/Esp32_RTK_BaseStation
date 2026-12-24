@@ -22,11 +22,8 @@ void SFE_UBLOX_GNSS::processRTCM(uint8_t incoming)
   lastInputMs = uptimeMs();
   ++inputBytes;
 
-  if(!rtcms.isFull())
-  {
-    rtcms.unshift(incoming);
-  }
-  else ++droppedBytes;
+  if (!rtcms.append(incoming))
+    drops.record(lastInputMs, state == STATE_WORKING);
 }
 
 // call this often to let GNSS library work:

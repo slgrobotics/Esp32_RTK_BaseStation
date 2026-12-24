@@ -5,12 +5,13 @@ Requires Python 3.9+ and pyserial 3.5. Attach both antennas before power.
 Use two USB adapters for new or unpaired radios. With --remote, connect
 only the first adapter and power the already linked second radio.
 
-    python3 set_radios.py                  # preview both USB radios
+    python3 set_radios.py --netid 234 --max-window 131  # preview both USB radios
     python3 set_radios.py --netid 26 --apply  # independent pair on network 26
-    python3 set_radios.py --remote         # preview via AT and RT
-    python3 set_radios.py --remote --apply
+    python3 set_radios.py --netid 234 --remote         # preview via AT and RT
+    python3 set_radios.py --netid 234 --remote --apply
 
-NETID defaults to 25. Pass --netid 26 every time for the second pair.
+NETID defaults to 25. Always specify 234 for Dragger or 26 for the second pair.
+--max-window sets S15 on both radios in milliseconds (default 131).
 Command mode briefly interrupts telemetry. Stop all other serial clients.
 Only --apply changes settings. EEPROM writes are separate on each radio.
 If interrupted, reconnect both directly by USB and rerun the preview.
@@ -28,7 +29,7 @@ import serial
 
 # S-register values used by RFD SiK 2.0. Preserve RF band, power and duty cycle.
 TARGET = {"SERIAL_SPEED": 57, "AIR_SPEED": 128, "NETID": 25, "ECC": 0,
-          "MAVLINK": 0, "OPPRESEND": 0, "RTSCTS": 0}
+          "MAVLINK": 0, "OPPRESEND": 0, "RTSCTS": 0, "MAX_WINDOW": 131}
 LINK_KEYS = ("MIN_FREQ", "MAX_FREQ", "NUM_CHANNELS", "MANCHESTER")
 BAUD = 57600
 REGISTER = re.compile(r"S(\d+):\s*([A-Z0-9_]+)\s*=\s*(\d+)")
@@ -116,8 +117,15 @@ def network_id(value):
     return netid
 
 
+def max_window(value):
+    milliseconds = int(value)
+    if not 1 <= milliseconds <= 131:
+        raise argparse.ArgumentTypeError("MAX_WINDOW must be between 1 and 131 ms")
+    return milliseconds
+
+
 def configure(args):
-    profile = dict(TARGET, NETID=args.netid)
+    profile = dict(TARGET, NETID=args.netid, MAX_WINDOW=args.max_window)
     paths = [args.port] if args.remote else [args.port, args.second or "/dev/ttyUSB1"]
     if len(paths) == 2 and os.path.samefile(*paths):
         raise ValueError("Both paths point to the same device")
@@ -190,6 +198,8 @@ def main():
     parser.add_argument("--baud", type=int, default=BAUD, help="current USB baud rate (default 57600)")
     parser.add_argument("--netid", type=network_id, default=TARGET["NETID"],
                         help="target SiK network ID for both radios (0-255, default 25)")
+    parser.add_argument("--max-window", type=max_window, default=TARGET["MAX_WINDOW"],
+                        metavar="MS", help="maximum transmit window for both radios (1-131 ms, default 131)")
     parser.add_argument("--apply", action="store_true", help="write both EEPROMs, reboot and verify")
     args = parser.parse_args()
     try:

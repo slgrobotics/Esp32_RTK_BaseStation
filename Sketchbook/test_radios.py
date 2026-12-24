@@ -7,16 +7,21 @@ both configurations and sends numbered packets both ways for five minutes.
 
     python3 test_radios.py
     python3 test_radios.py --seconds 60
+    python3 test_radios.py --size-sweep --trials 30
     python3 test_radios.py --remote --seconds 30
     python3 test_radios.py --loopback --seconds 60
+
+The size sweep tests 1 to 1024 bytes in each direction. USB1 can be
+a TTL adapter connected to the peer UART. Only USB0 issues SiK commands.
+The table counts exact, short, empty and other responses by size.
 
 With only USB0 connected, --remote measures diagnostic replies from a
 powered peer. For payload echo with --loopback, disconnect other UART
 devices and bridge the powered peer's TTL TX and RX pins with power off
 before powering it back up. A plain powered radio does not echo payloads.
 
-A clean run reports PASS with zero missing or damaged packets. The summary
-includes delivery, throughput, delay and longest silence. Exit status 1
+A clean run reports PASS with zero missing or damaged packets. Timed modes
+include delivery, throughput, delay and longest silence. Exit status 1
 means a traffic anomaly, 2 means setup or serial error, 130 means interrupted.
 """
 
@@ -192,6 +197,59 @@ def diagnostics(peer, seconds):
     return sent == len(samples) and sent > 0
 
 
+SWEEP_SIZES = (1, 16, 32, 64, 128, 192, 224, 240, 250, 255, 256, 300, 512, 850, 1024)
+
+
+def size_sweep(ports, trials):
+    """Send isolated bursts in alternating directions. Never echo received data."""
+    time.sleep(.5)
+    for port in ports:
+        port.reset_input_buffer()
+    print(f"Size sweep: {trials} trials per size per direction", flush=True)
+    print("A =", ports[0].name, " B =", ports[1].name)
+    print("Bytes Direction  Exact  Short Empty Other  Burst loss   RX/TX bytes  Mean ms")
+    totals = [0, 0]
+    for size in SWEEP_SIZES:
+        results = [[], []]
+        # Include UART serialization time and allow for SiK scheduling and USB.
+        window = .25 + size * 10 / ports[0].baudrate
+        for _ in range(trials):
+            for direction in (0, 1):
+                source, sink = ports[direction], ports[1-direction]
+                # Exact wire size, no delimiters or SiK +++ escape sequence.
+                payload = secrets.token_bytes(size).replace(b"+", b"-")
+                start = time.monotonic()
+                if source.write(payload) != size:
+                    raise RuntimeError(f"Short write on {source.name}")
+                received = bytearray()
+                elapsed = 0
+                while (remaining := start + window - time.monotonic()) > 0:
+                    if not select.select([sink], [], [], remaining)[0]:
+                        break
+                    chunk = sink.read(sink.in_waiting or 1)
+                    if not chunk:
+                        raise RuntimeError(f"No data on readable port {sink.name}")
+                    elapsed = time.monotonic() - start
+                    received.extend(chunk)
+                results[direction].append((len(received), received == payload, elapsed))
+        for direction, samples in enumerate(results):
+            valid = [dt for n, ok, dt in samples if ok]
+            good = len(valid)
+            totals[direction] += good
+            short = sum(0 < n < size for n, _, _ in samples)
+            empty = sum(n == 0 for n, _, _ in samples)
+            other = trials - good - short - empty
+            rx = sum(n for n, _, _ in samples)
+            mean = f"{statistics.mean(valid)*1000:.1f}" if valid else "-"
+            label = ("A->B", "B->A")[direction]
+            print(f"{size:5} {label:>9} {good:6} {short:6} {empty:5} {other:5} "
+                  f"{100*(trials-good)/trials:10.2f}% {rx:7}/{size*trials:<7} {mean:>7}",
+                  flush=True)
+    expected = trials * len(SWEEP_SIZES)
+    print(f"Exact bursts A->B {totals[0]}/{expected}, B->A {totals[1]}/{expected}")
+    return totals == [expected, expected]
+
+
 def run(args):
     paths = [args.port]
     if not (args.remote or args.loopback):
@@ -201,7 +259,8 @@ def run(args):
     with ExitStack() as stack:
         ports = [stack.enter_context(serial.Serial(path, args.baud, timeout=.03,
                  write_timeout=1, exclusive=True)) for path in paths]
-        radios = [Radio(p) for p in ports]
+        # USB1 may be a TTL adapter. Query the remote via USB0 in sweep mode.
+        radios = [Radio(p) for p in (ports[:1] if args.size_sweep else ports)]
         for radio in radios:
             radio.enter()
             stack.callback(radio.leave)
@@ -211,6 +270,9 @@ def run(args):
         for key in ("NETID", "AIR_SPEED", "ECC", "MIN_FREQ", "MAX_FREQ", "NUM_CHANNELS", "MANCHESTER"):
             if first[key][1] != second[key][1]:
                 raise ValueError(f"Link setting mismatch: {key}")
+        if args.size_sweep:
+            radios[0].leave()
+            return size_sweep(ports, args.trials)
         print(f"Requested duration {args.seconds:g}s", flush=True)
         if args.remote:
             return diagnostics(peer, args.seconds)
@@ -221,14 +283,27 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--seconds", "--duration", type=float, default=300, help="test duration in seconds")
+    parser.add_argument("--seconds", "--duration", type=float, help="timed test duration in seconds (default 300)")
     parser.add_argument("--port", default="/dev/ttyUSB0")
     parser.add_argument("--baud", type=int, default=57600)
+    parser.add_argument("--size-sweep", action="store_true", help="test 15 burst sizes on two ports")
+    parser.add_argument("--trials", type=int, help="bursts per size per direction (default 30)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--second", help="second port (default /dev/ttyUSB1)")
     mode.add_argument("--remote", action="store_true", help="powered peer diagnostic replies")
     mode.add_argument("--loopback", action="store_true", help="remote UART TX-RX jumper")
     args = parser.parse_args()
+    if args.size_sweep:
+        if args.remote or args.loopback or args.seconds is not None:
+            parser.error("--size-sweep uses two ports and --trials instead of a duration")
+        if args.trials is None:
+            args.trials = 30
+        if args.trials < 1:
+            parser.error("--trials must be positive")
+    elif args.trials is not None:
+        parser.error("--trials requires --size-sweep")
+    if args.seconds is None:
+        args.seconds = 300
     if not math.isfinite(args.seconds) or args.seconds <= 0:
         parser.error("Specify a positive finite duration")
     try:
