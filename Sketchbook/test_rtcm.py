@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the AlabamaSylacauga RTCM3 stream received through a USB radio.
+"""Check the RTCM3 stream received through a USB radio.
 
 Install pySerial, close other serial clients and connect the receiving radio.
 Run from Sketchbook with the base transmitting. The default is 30 minutes
