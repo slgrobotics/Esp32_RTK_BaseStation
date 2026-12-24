@@ -11,6 +11,9 @@ const char* mntpnt = "bldr_dwntwn2";
 
 // YOU MUST ENABLE less secure app option https://myaccount.google.com/lesssecureapps?pli=1
 
+// Google wants "application-specific passwords" for this type of senders.
+// See https://support.google.com/accounts/answer/185833?hl=en
+
 #define emailSenderAccount    "some_account@gmail.com"    
 #define emailSenderPassword   "1234567890pwd"
 #define emailRecipient        "me@hotmail.com"
