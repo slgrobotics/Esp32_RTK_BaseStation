@@ -227,7 +227,7 @@ python3 set_radios.py --port /dev/ttyUSB0 --remote --netid 26
 python3 set_radios.py --port /dev/ttyUSB0 --remote --netid 26 --apply
 ```
 
-The script targets the Dragger profile on both radios.
+The script targets the profile on both radios.
 
 | Setting | Target |
 | --- | --- |
@@ -408,10 +408,6 @@ the workstation, 8,678 of 9,360 expected frames passed CRC checks (7.29%
 loss). All four constellations were present in 1,498 of 1,800 epochs
 (83.22%). No lockups occurred during that run, though earlier tests
 required a local radio restart.
-
-Signal margins were strong at both ends. The workstation noise floor was
-about 12 dB higher than at the base. An outdoor test on Dragger would help
-check whether local interference contributed to the losses.
 
 -----------------------
 
