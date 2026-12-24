@@ -12,6 +12,12 @@ Back to [Main Project Home](https://github.com/slgrobotics/articubot_one/wiki)
 - [Run the email test](#run-the-email-test)
 - [Run the base station](#run-the-base-station)
 - [Station email notifications](#station-email-notifications)
+- [Configure a pair of Holybro SiK radios](#configure-a-pair-of-holybro-sik-radios)
+- [Test the radio pair](#test-the-radio-pair)
+  - [Two USB radios](#two-usb-radios)
+  - [Powered remote radio](#powered-remote-radio)
+  - [Hardware loopback](#hardware-loopback)
+  - [Read the test results](#read-the-test-results)
 - [Check the correction streams](#check-the-correction-streams)
 
 -------------
@@ -162,6 +168,146 @@ input for over a minute. Restore it and check for the alert and recovery.
 During a normal upload, watch the caster stream for gaps while the startup
 email is sent. Use a test mountpoint to avoid disrupting field users.
 
+## Configure a pair of Holybro SiK radios
+
+Use `Sketchbook/set_radios.py` on a Linux workstation with Python 3.9+
+and pySerial 3.5 (`sudo apt install python3-serial` on Ubuntu). Attach
+both antennas before powering the radios. Close serial monitors and
+capture programs. Even a preview briefly interrupts telemetry.
+
+**Two USB cables** are the preferred way to configure new or unpaired
+radios. Connect one radio to each port. Run the preview first, then
+apply the settings if the displayed changes look correct.
+
+```bash
+cd ~/Esp32_RTK_BaseStation/Sketchbook
+python3 set_radios.py --netid 26
+python3 set_radios.py --netid 26 --apply
+```
+
+Use a different `--netid` (0–255) for each independent pair. The existing
+base station uses **25**. The second pair uses **26**. Both ends of a pair
+must match. Always include `--netid 26` for the second pair. Omitting it
+with `--apply` sets the radios back to the default network **25**.
+
+When other radios already use the factory network, commission the new
+pair directly over USB before using remote commands. A remote reply on
+a shared network can come from the existing base station.
+
+The default ports are `/dev/ttyUSB0` and `/dev/ttyUSB1`. Override them
+with `--port PATH --second PATH`. Use `--baud` for a different current
+USB baud rate. Both directly connected radios must start at the same baud.
+
+**One USB cable** works when the second radio is powered and already
+linked to the first. Connect only the first radio to the computer.
+The script uses SiK remote commands to reach the second. Keep other
+radios on the same network powered off to avoid addressing the wrong peer.
+
+```bash
+python3 set_radios.py --port /dev/ttyUSB0 --remote --netid 26
+python3 set_radios.py --port /dev/ttyUSB0 --remote --netid 26 --apply
+```
+
+The script targets the Dragger profile on both radios.
+
+| Setting | Target |
+| --- | --- |
+| SERIAL_SPEED | 57 (57600 baud) |
+| AIR_SPEED | 128 kbps |
+| NETID | 25 by default, overridden with `--netid` |
+| ECC, MAVLINK, OPPRESEND, RTSCTS | 0 (disabled) |
+
+Other settings, including transmit power and frequency limits, are
+preserved. Only `--apply` writes EEPROM. It saves the second radio first,
+reboots both, compares the settings and checks for a remote `RTI5` reply.
+The two saves are independent. If interrupted or if the remote radio
+does not answer, connect both over USB and preview again. A successful
+readback confirms radio communication. Check RTCM reception separately.
+
+## Test the radio pair
+
+Run `test_radios.py` from `Sketchbook` with pySerial installed. Use an
+isolated pair with matching link settings. Attach both antennas before
+powering the radios and close serial monitors and capture programs.
+The script briefly enters command mode to print both configurations and
+signal diagnostics. It leaves the radio settings unchanged.
+
+```bash
+cd ~/Esp32_RTK_BaseStation/Sketchbook
+```
+
+All modes default to **300 seconds** of testing at **57600 baud**.
+Use `--seconds 60` for a one-minute test or `--duration 1800` for half
+an hour. Set the local port with `--port` and the UART speed with `--baud`.
+
+### Two USB radios
+
+Connect both radios to the workstation. The default test sends five
+numbered packets per second in each direction and checks the received
+contents. Each direction has its own loss and one-way delay statistics,
+including USB latency.
+
+```bash
+python3 test_radios.py
+```
+
+The default ports are `/dev/ttyUSB0` and `/dev/ttyUSB1`. To use other
+ports, supply both paths, for example
+`python3 test_radios.py --port /dev/ttyUSB2 --second /dev/ttyUSB3`.
+
+### Powered remote radio
+
+Connect the local radio to USB and power the remote radio. Leave the
+remote UART disconnected. No jumper or remote computer is needed.
+
+```bash
+python3 test_radios.py --remote
+```
+
+The script requests a SiK `RTI7` signal report every two seconds and
+measures reply loss and round-trip delay. This checks the command channel.
+Use hardware loopback to check whether arbitrary data returns intact.
+
+### Hardware loopback
+
+With the remote radio **powered off**, disconnect any GPS, USB data
+adapter or other UART device. Use the remote radio's pin labels to
+connect **TX directly to RX** on its TTL UART connector. Keep the
+jumper clear of power and ground. Power the remote radio separately.
+
+```text
+Workstation       Local radio                    Remote radio
+                  +-----------+                 +-------------+
+USB0 <----------> | USB       | <~~ RF link ~~> |          TX |---+
+                  |           |                 |          RX |---+ jumper
+                  +-----------+                 +-------------+
+                                                       |
+                                                  Power supply
+```
+
+```bash
+python3 test_radios.py --loopback
+```
+
+The remote radio outputs each received packet on TX. The jumper feeds it
+back into RX for retransmission. The local radio checks the returned
+payload and measures round-trip delay. Power down and remove the jumper
+before reconnecting the GPS. Only a simulated echo has been tested so far.
+
+### Read the test results
+
+All modes report loss, longest silence, and mean, 95th-percentile and
+maximum delay. Payload tests also report valid bytes per second,
+duplicates and malformed or unexpected data. A missing reply or packet
+is enough to fail the test.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | `PASS` — all expected traffic arrived intact |
+| 1 | `FAIL` — traffic loss or another packet anomaly |
+| 2 | Invalid arguments, setup failure or serial error |
+| 130 | Interrupted with Ctrl+C |
+
 ## Check the correction streams
 
 At one measurement per second, the sketch requests RTCM 1077, 1087, 1097,
@@ -176,6 +322,22 @@ and 1230 every ten seconds. Verify actual output on each path separately.
   RTCM frames with valid CRCs at the receiving end. A working mountpoint
   confirms the Internet path only. If bytes arrive without valid frames,
   check both serial links and the radio antennas.
+
+**Holybro SiK V3 500 mW radio test.** On both radios, we changed
+`AIR_SPEED` from 64 to 128 kbps and `MAVLINK` from 1 to 0 for raw RTCM.
+We tested `ECC=1` and returned to `ECC=0`. The UART stayed at 57600 baud
+(`SERIAL_SPEED=57`). We saved the settings to EEPROM and verified them
+after rebooting both radios.
+
+The best two-minute run lost 0.80% of expected frames. Over 30 minutes at
+the workstation, 8,678 of 9,360 expected frames passed CRC checks (7.29%
+loss). All four constellations were present in 1,498 of 1,800 epochs
+(83.22%). No lockups occurred during that run, though earlier tests
+required a local radio restart.
+
+Signal margins were strong at both ends. The workstation noise floor was
+about 12 dB higher than at the base. An outdoor test on Dragger would help
+check whether local interference contributed to the losses.
 
 -----------------------
 
