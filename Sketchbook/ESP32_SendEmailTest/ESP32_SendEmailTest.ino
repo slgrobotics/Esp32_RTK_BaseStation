@@ -4,91 +4,109 @@
 /*
   Rui Santos
   Complete project details at https://RandomNerdTutorials.com/esp32-send-email-smtp-server-arduino-ide/
-  
+
   Permission is hereby granted, free of charge, to any person obtaining a copy
   of this software and associated documentation files.
-  
+
   The above copyright notice and this permission notice shall be included in all
   copies or substantial portions of the Software.
 */
 
-// get ESP32 Mail Client by Mobizt, V2.1.6+
-#include "ESP32_MailClient.h"
-
+// Send one test message per boot using ReadyMail and implicit TLS.
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#define ENABLE_SMTP
+#include <ReadyMail.h>
 #include "secrets.h"
+#include <time.h>
 
-// The Email Sending data object contains config and data to send
-SMTPData smtpData;
+WiFiClientSecure sslClient;
+SMTPClient smtp(sslClient);
 
 #define emailSubject          "ESP32 Email Test"
 
-// Callback function to get the Email sending status
-void sendCallback(SendStatus info);
+void smtpStatusCallback(SMTPStatus status)
+{
+  if (status.text.length() > 0)
+    Serial.println(status.text);
+}
 
-void setup(){
+bool syncEmailClock()
+{
+  if (time(nullptr) < 1700000000)
+  {
+    configTime(0, 0, "pool.ntp.org");
+    const unsigned long startedAt = millis();
+    while (time(nullptr) < 1700000000 && millis() - startedAt < 15000)
+      delay(250);
+  }
+
+  return time(nullptr) >= 1700000000;
+}
+
+void sendEmail()
+{
+  if (WiFi.status() != WL_CONNECTED)
+  {
+    Serial.println("Cannot send email: WiFi is not connected");
+    return;
+  }
+
+  if (!syncEmailClock())
+  {
+    Serial.println("Cannot send email: system time did not synchronize");
+    return;
+  }
+
+  // Match the station test setup. This skips server certificate verification.
+  sslClient.setInsecure();
+  if (!smtp.connect(smtpServer, smtpServerPort, smtpStatusCallback) || !smtp.isConnected())
+  {
+    Serial.println("ReadyMail could not connect to the SMTP server");
+    smtp.stop();
+    return;
+  }
+
+  if (!smtp.authenticate(emailSenderAccount, emailSenderPassword, readymail_auth_password))
+  {
+    Serial.println("ReadyMail SMTP authentication failed");
+    smtp.stop();
+    return;
+  }
+
+  SMTPMessage message;
+  message.headers.add(rfc822_from, "ESP32 <" + String(emailSenderAccount) + ">");
+  message.headers.add(rfc822_to, emailRecipient);
+  message.headers.add(rfc822_subject, emailSubject);
+  message.headers.addCustom("Importance", "High");
+  message.text.body("Hello World! - Sent from ESP32 board");
+  message.html.body("<div style=\"color:#2f4468;\"><h1>Hello World!</h1><p>- Sent from ESP32 board</p></div>");
+  message.timestamp = time(nullptr);
+
+  if (!smtp.send(message))
+    Serial.println("ReadyMail failed to send the email");
+  else
+    Serial.println("Email sent successfully");
+
+  if (smtp.isConnected() && !smtp.logout())
+    Serial.println("ReadyMail failed to close the SMTP session cleanly");
+  smtp.stop();
+}
+
+void setup()
+{
   Serial.begin(115200);
-  Serial.println();
-  
-  Serial.print("Connecting");
-
+  Serial.println("Connecting to WiFi");
+  WiFi.mode(WIFI_STA);
   WiFi.begin(ssid, password);
-  while (WiFi.status() != WL_CONNECTED) {
-    Serial.print(".");
-    delay(200);
-  }
+  const unsigned long startedAt = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - startedAt < 30000)
+    delay(250);
 
-  Serial.println();
-  Serial.println("WiFi connected.");
-  Serial.println();
-  Serial.println("Preparing to send email");
-  Serial.println();
-  
-  // Set the SMTP Server Email host, port, account and password
-  smtpData.setLogin(smtpServer, smtpServerPort, emailSenderAccount, emailSenderPassword);
-
-  // For library version 1.2.0 and later which STARTTLS protocol was supported,the STARTTLS will be 
-  // enabled automatically when port 587 was used, or enable it manually using setSTARTTLS function.
-  //smtpData.setSTARTTLS(true);
-
-  // Set the sender name and Email
-  smtpData.setSender("ESP32", emailSenderAccount);
-
-  // Set Email priority or importance High, Normal, Low or 1 to 5 (1 is highest)
-  smtpData.setPriority("High");
-
-  // Set the subject
-  smtpData.setSubject(emailSubject);
-
-  // Set the message with HTML format
-  smtpData.setMessage("<div style=\"color:#2f4468;\"><h1>Hello World!</h1><p>- Sent from ESP32 board</p></div>", true);
-  // Set the email message in text format (raw)
-  //smtpData.setMessage("Hello World! - Sent from ESP32 board", false);
-
-  // Add recipients, you can add more than one recipient
-  smtpData.addRecipient(emailRecipient);
-  //smtpData.addRecipient("YOUR_OTHER_RECIPIENT_EMAIL_ADDRESS@EXAMPLE.com");
-
-  smtpData.setSendCallback(sendCallback);
-
-  //Start sending Email, can be set callback function to track the status
-  if (!MailClient.sendMail(smtpData))
-    Serial.println("Error sending Email, " + MailClient.smtpErrorReason());
-
-  //Clear all data from Email object to free memory
-  smtpData.empty();
+  sendEmail();
 }
 
-void loop() {
-  
-}
-
-// Callback function to get the Email sending status
-void sendCallback(SendStatus msg) {
-  // Print the current status
-  Serial.println(msg.info());
-
-  // Do something when complete
-  if (msg.success()) {
-    Serial.println("----------------");
-  }
+void loop()
+{
+  delay(1000);
 }

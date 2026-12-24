@@ -109,11 +109,13 @@ byte tryConnectToCaster()
   bool connectionSuccess = false;
   char responseBuffer[512];
   int responseSpot = 0;
+  responseBuffer[0] = '\0';
   while (client.available())    // bytes available
   {
     responseBuffer[responseSpot++] = client.read(); // one byte at a time
+    responseBuffer[responseSpot] = '\0';
     
-    if (strstr(responseBuffer, "200") > 0) // Look for 'ICY 200 OK'
+    if (strstr(responseBuffer, "200") != nullptr) // Look for 'ICY 200 OK'
     {
       connectionSuccess = true;            // Got it!
     }

@@ -90,10 +90,11 @@ SOFTWARE.
 // see https://github.com/rlogiacco/CircularBuffer
 //     https://www.arduino.cc/reference/en/libraries/circularbuffer/
 #define CIRCULAR_BUFFER_INT_SAFE
-#include <CircularBuffer.h>
+#include <CircularBuffer.hpp>
 
-// get ESP32 Mail Client by Mobizt, V2.1.6+
-#include <ESP32_MailClient.h>
+#define ENABLE_SMTP
+#include <WiFiClientSecure.h>
+#include <ReadyMail.h>
 
 //=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
 // Basic Connection settings to RTK2Go NTRIP Caster - See secrets.h for mount specific credentials
