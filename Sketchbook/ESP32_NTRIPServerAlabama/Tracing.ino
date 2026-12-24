@@ -7,6 +7,7 @@ void Trace(String str)
 
 void Error(String str)
 {
+  str.toCharArray(stationError, sizeof(stationError));
   printPrefix();
   Serial.print("Error: ");
   Serial.println(str);

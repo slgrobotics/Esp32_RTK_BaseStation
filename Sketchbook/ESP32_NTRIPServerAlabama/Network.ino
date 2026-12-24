@@ -130,7 +130,8 @@ byte tryConnectToCaster()
   {
     closeCasterConnection();    // that's client.stop() + display
     snprintf(traceBuffer, sizeof(traceBuffer), "Failed to connect to RTK2Go: %s", responseBuffer);
-    Error(traceBuffer);
+    Error("RTK2go rejected the source connection");
+    Trace(traceBuffer);
     return 12;  // Caster responded, but not with expected "200"
   }
 
@@ -163,7 +164,10 @@ int tryServe()
     
     byte outgoing = rtcms.pop();
 
-    client.write(outgoing); // Send this byte to socket
+    if (client.write(outgoing) != 1) {
+      closeCasterConnection();
+      return 10;
+    }
     serverBytesSent++;
     didSend = 1;
 

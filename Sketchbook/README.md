@@ -11,6 +11,7 @@ Back to [Main Project Home](https://github.com/slgrobotics/articubot_one/wiki)
 - [Local settings](#local-settings)
 - [Run the email test](#run-the-email-test)
 - [Run the base station](#run-the-base-station)
+- [Station email notifications](#station-email-notifications)
 - [Check the correction streams](#check-the-correction-streams)
 
 -------------
@@ -88,10 +89,6 @@ Look for `Email sent successfully` and check the recipient's inbox.
 If it fails, use the last reported stage to check Wi-Fi, NTP access,
 SMTP connectivity or credentials.
 
-The station's [EmailSender.ino](https://github.com/slgrobotics/Esp32_RTK_BaseStation/blob/main/Sketchbook/ESP32_NTRIPServerAlabama/EmailSender.ino)
-defines `sendEmail()` for a station report. The current station code
-does not call it automatically.
-
 ## Run the base station
 
 1. Check the [wiring diagram](https://github.com/slgrobotics/Esp32_RTK_BaseStation/blob/main/Media/Base%20Station%20Schematics.jpg)
@@ -114,6 +111,56 @@ does not call it automatically.
 | LCD | RS 19, enable 18, D4–D7 on 4, 16, 17, 5 |
 | Four NeoPixels | GPIO 26 through a level shifter |
 | Idle switch | GPIO 13 with external pull-up, low pauses caster uploads |
+
+## Station email notifications
+
+The station uses its own `secrets.h` and sends plain-text reports to
+`emailRecipient`. Run the standalone test first to check the SMTP account.
+After uploading the station sketch, look for **[RTK] followed by the
+mountpoint and event name** in the subject. Events detected together
+share a message.
+
+| Event | Trigger |
+| --- | --- |
+| Station online | First transition to `WORKING` after boot with Wi-Fi and a caster connection |
+| RTCM input missing | No incoming RTCM bytes for 60 seconds, including at startup |
+| RTCM input restored | Fresh RTCM bytes after an input alert |
+| NTRIP offline | Five minutes outside `WORKING` while enabled, including time waiting for Wi-Fi or RTCM |
+| NTRIP restored | Return to `WORKING` after an NTRIP alert |
+| Wi-Fi restored | Reconnection after at least 60 seconds of observed disconnection |
+| Fatal error | GNSS configuration halted or the station entered its fatal error handler |
+| Daily health | Every 24 hours of uptime, starting 24 hours after boot |
+
+Reports capture the station state, uptime, satellites used, recent RTCM
+input rate, time since the last RTCM byte, FIFO drops, NTRIP byte counter,
+Wi-Fi signal strength and last station error at the time of the event.
+The station uses automatic NAV-PVT updates for satellite counts. A missing
+or stale update shows as unavailable. The RTCM monitor measures byte flow.
+Use the stream checks below to confirm message integrity.
+
+**Throttling.** Each RTCM or NTRIP outage gets one alert and one recovery.
+After recovery, that service has a 30-minute cooldown. A new outage that
+persists through the cooldown can trigger another alert. Wi-Fi recovery
+messages also have a 30-minute cooldown. The idle switch clears pending
+incident tracking and suspends RTCM and NTRIP alarms. Daily reports continue.
+Rebooting resets the timers and clears queued mail.
+
+**Delivery.** The main loop queues a snapshot without waiting. A separate
+FreeRTOS task on core 0 handles NTP, TLS and SMTP using its own socket.
+The ESP32 keeps servicing the GNSS receiver during caster retry delays.
+Mail and NTRIP still share Wi-Fi bandwidth and memory.
+
+The worker waits for Wi-Fi and tries each report up to three times, one
+minute apart after failures. It spaces queued reports by 15 seconds.
+The RAM queue holds eight reports, with one slot reserved for fatal errors.
+A full queue drops additional reports. Check Serial Monitor for `Mail:`
+messages about allocation, queue overflow or SMTP results. SMTP acceptance
+does not guarantee inbox delivery.
+
+For a bench check, leave the idle switch released and interrupt the RTCM
+input for over a minute. Restore it and check for the alert and recovery.
+During a normal upload, watch the caster stream for gaps while the startup
+email is sent. Use a test mountpoint to avoid disrupting field users.
 
 ## Check the correction streams
 

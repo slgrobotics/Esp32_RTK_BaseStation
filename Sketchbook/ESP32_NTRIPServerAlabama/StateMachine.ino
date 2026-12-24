@@ -2,6 +2,7 @@
 
 void workTheStateMachine()
 {
+  static uint64_t retryAt = 0;
   switch (state)
   {
     case STATE_GETTING_RTCM:   // GPS should be set to send RTCMs, we just wait till the flow starts or resumes
@@ -38,6 +39,11 @@ void workTheStateMachine()
 
     case STATE_CONNECTING_TO_CASTER:   // RTCM flowing, WIFI up, we are trying to get response from the caster
     
+      if (uptimeMs() < retryAt) {
+        rtcms.clear(); // Keep draining the receiver during the caster backoff.
+        delay(50);
+        break;
+      }
       displayStateConnectingToCaster();
 
       switch(tryConnectToCaster())
@@ -74,30 +80,15 @@ void workTheStateMachine()
           // we want to try re-connecting again in 10 seconds, but if that fails - wait for 5 minutes and repeat at 5 minutes 4 times.
           // also, total attempts over 1500 per day will get our IP address banned at the Caster. Go to doghouse if over 100 attempts.
 
-          if(failedCasterConnectionAttempts < 2)
-          {
-            delay(10 * 1000); // first try reconnecting in 10 seconds
-          }
-          else
-          {
-            // progressively increase interval between connection attempts:
-            delay(failedCasterConnectionAttempts * 5 * 60 *1000);
-          }
-          
-          if(failedCasterConnectionAttempts > maxFailedCasterConnectionAttempts)
+          retryAt = uptimeMs() + (failedCasterConnectionAttempts < 2
+                      ? 10000 : failedCasterConnectionAttempts * 5 * minuteMs);
+          if (failedCasterConnectionAttempts > maxFailedCasterConnectionAttempts)
           {
             Error("Exceeded max connection attempts. Waiting...");
-            int minutesLeft = waitAfterFailedConnectionMinutes;
-            while(minutesLeft > 0)
-            {
-              displayWaitAfterFailedConnection(minutesLeft);
-              delay(60 * 1000); // wait one minute
-              minutesLeft--;
-            }
-            // now we are free to go:
+            retryAt += waitAfterFailedConnectionMinutes * minuteMs;
+            displayWaitAfterFailedConnection(waitAfterFailedConnectionMinutes);
             failedCasterConnectionAttempts = 0;
           }
-         
           break;
       }
 

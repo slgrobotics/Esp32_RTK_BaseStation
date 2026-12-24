@@ -19,17 +19,21 @@ SFE_UBLOX_GNSS myGNSS;
 void SFE_UBLOX_GNSS::processRTCM(uint8_t incoming)
 {
   lastReceivedRTCM_ms = millis();
+  lastInputMs = uptimeMs();
+  ++inputBytes;
 
   if(!rtcms.isFull())
   {
     rtcms.unshift(incoming);
   }
+  else ++droppedBytes;
 }
 
 // call this often to let GNSS library work:
 void workGnss()
 {
   myGNSS.checkUblox(); // See if new data is available. Process RTCM bytes as they come in, fill "rtcms" FIFO.
+  myGNSS.checkCallbacks();
 }
 
 void setupGNSS()
@@ -45,9 +49,13 @@ void setupGNSS()
   {
     Error("u-blox GNSS not detected at default I2C address. Please check wiring: Qwiic to SDA=D21,SCL=D22.");
     displayNoGps();
+    state = STATE_GETTING_RTCM;
+    monitorStation(false);
     delay(1000);
   }
   
+  state = STATE_IDLE_BY_SWITCH;
+
   // Match the Holybro SiK telemetry radio on the F9P UART2 output.
   myGNSS.setSerialRate(57600, COM_PORT_UART2);
 
@@ -69,7 +77,7 @@ void setupGNSS()
   {
     Error("Failed to disable GPS NMEA on I2C. Freezing...");
     displayGpsSetupError();
-    while (1);
+    haltForGnssError();
   }
   else
     Trace("OK: GPS NMEA on I2C disabled");
@@ -104,7 +112,7 @@ void setupGNSS()
   {
     Error("Failed to enable GPS RTCM on I2C. Freezing...");
     displayGpsSetupError();
-    while (1);
+    haltForGnssError();
   }
   else
     Trace("OK: GPS RTCM sentences on I2C and UART2 enabled");
@@ -147,7 +155,7 @@ void setupGNSS()
   {
     Error("Failed to set Base Station static position via I2C. Freezing...");
     displayGpsSetupError();
-    while (1);
+    haltForGnssError();
   }
   else
     Trace("OK: GPS Base Station static position set");
@@ -159,5 +167,22 @@ void setupGNSS()
   if (myGNSS.saveConfiguration() == false) // Save the current settings to flash and BBR
     Trace("Warn: GPS Module failed to save configuration to flash and BBR.");
 
+  // Receive satellite counts asynchronously without polling during streaming.
+  if (!myGNSS.setAutoPVTcallbackPtr([](UBX_NAV_PVT_data_t *pvt) {
+        satellitesUsed = pvt->numSV;
+        lastPvtMs = uptimeMs();
+      }))
+    Trace("NAV-PVT unavailable for health reports");
+
   Trace("OK: GPS Module configuration complete");
+}
+
+
+void haltForGnssError()
+{
+  state = STATE_FATAL_ERROR;
+  for (;;) {
+    monitorStation(true);
+    delay(1000);
+  }
 }

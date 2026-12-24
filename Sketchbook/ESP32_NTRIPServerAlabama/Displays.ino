@@ -107,7 +107,7 @@ void displayCasterIsConnected(bool isConnected)
 
 bool runner = true;
 
-void displayStateWorking(unsigned long nBytes)
+void displayStateWorking(unsigned long long nBytes)
 {
   snprintf(traceBuffer, sizeof(traceBuffer), runner ? "Wrk   %d/%d/%d" : "Wrk...%d/%d/%d", connectionAttempts.size(), cntErrsReceivedRTCM_ms, cntErrsSentRTCM_ms);
   runner = !runner;
@@ -115,11 +115,11 @@ void displayStateWorking(unsigned long nBytes)
   if(nBytes > 10485760)
   {
     // after 10MB sent, switch to displaying kilobytes:
-    snprintf(traceBuffer, sizeof(traceBuffer), "KB: %d", nBytes / 1024);
+    snprintf(traceBuffer, sizeof(traceBuffer), "KB: %llu", nBytes / 1024);
   }
   else
   {
-    snprintf(traceBuffer, sizeof(traceBuffer), "Bytes:%d", nBytes);
+    snprintf(traceBuffer, sizeof(traceBuffer), "Bytes:%llu", nBytes);
   }
   textLcdLine2(traceBuffer);
   errorLed(false);
@@ -207,6 +207,7 @@ void displayFatalError()
 #endif // HAS_NEOPIXELS
   for(;;) // Don't proceed, loop forever
   {
+    monitorStation(true);
     textLcdLine1("Fatal Error");
     delay(100);
   }

@@ -92,6 +92,9 @@ SOFTWARE.
 #define CIRCULAR_BUFFER_INT_SAFE
 #include <CircularBuffer.hpp>
 
+#include <WiFi.h>
+#include <esp_timer.h>
+#include "StationHealth.h"
 #define ENABLE_SMTP
 #include <WiFiClientSecure.h>
 #include <ReadyMail.h>
@@ -122,8 +125,7 @@ unsigned long lastReport_ms = 0;            // Time of last report of bytes sent
 unsigned long cntErrsReceivedRTCM_ms = 0;   // absolute error counters, to see where the problem might be
 unsigned long cntErrsSentRTCM_ms = 0;
 
-unsigned long serverBytesSent = 0;          // Just a running total, on ESP32 4 bytes, max 4,294,967,295 (4GB)
-                                            // at 20MB/day it takes ~200 days to rollover
+unsigned long long serverBytesSent = 0; // RTCM bytes accepted by the NTRIP socket since boot
 
 // have a volatile FIFO to buffer RCTMs. GNSS library is unlikely to use interrupts unsafely, but still:
 CircularBuffer<byte,2048> rtcms;    
@@ -136,6 +138,12 @@ CircularBuffer<unsigned long,512> connectionAttempts;
 unsigned int failedCasterConnectionAttempts = 0;  // for Caster fast-reconnecting timing
 
 char traceBuffer[512];
+char stationError[112] = "None";
+uint64_t lastInputMs = 0, lastPvtMs = 0;
+unsigned long inputBytes = 0, droppedBytes = 0;
+int satellitesUsed = -1;
+
+uint64_t uptimeMs() { return esp_timer_get_time() / 1000; }
 
 unsigned long _now; // more or less current millis()
 
@@ -161,6 +169,8 @@ void setup()
 
   setupControls();
 
+  startEmailWorker();
+  WiFi.begin(ssid, password); // Also allow reports if GNSS setup fails.
   setupGNSS();
 
   lastReport_ms = millis();
@@ -240,8 +250,8 @@ void loop()
   if (_now - lastReport_ms > reportInterval_ms)
   {
     lastReport_ms += reportInterval_ms;
-    snprintf(traceBuffer, sizeof(traceBuffer), "FYI: STATE: %s  Minutes up: %d  Total sent: %d  connectionAttempts: %d\n",
-                                                StateStrings[state], _now / 60000, serverBytesSent, connectionAttempts.size());
+    snprintf(traceBuffer, sizeof(traceBuffer), "FYI: STATE: %s  Minutes up: %llu  Total sent: %llu  connectionAttempts: %d\n",
+                                                StateStrings[state], (unsigned long long)(uptimeMs() / 60000), serverBytesSent, connectionAttempts.size());
     Trace(traceBuffer);
   }
 
@@ -253,7 +263,7 @@ void loop()
     state = STATE_IN_DOGHOUSE;
   }
 
-  // back in loop
+  monitorStation(false);
 }
 
 bool purgeConnectionAttempts()
