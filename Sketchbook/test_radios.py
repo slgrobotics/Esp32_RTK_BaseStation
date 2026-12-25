@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Verify communication between two SiK radios without changing their settings.
+"""
+Created by OpenAI GPT-6 (Codex) on 2026-12-23. This code was generated
+by AI and likely has not been reviewed by a human.
+
+Verify communication between two SiK radios without changing their settings.
 
 Run from Sketchbook with pySerial installed and both antennas attached.
 Close serial monitors and use an isolated pair. The default test prints

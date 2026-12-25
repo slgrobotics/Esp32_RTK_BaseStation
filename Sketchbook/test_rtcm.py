@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Check the RTCM3 stream received through a USB radio.
+"""
+Created by OpenAI GPT-6 (Codex) on 2026-12-24. This code was generated
+by AI and likely has not been reviewed by a human.
+
+Check the RTCM3 stream received through a USB radio.
 
 Install pySerial, close other serial clients and connect the receiving radio.
 Run from Sketchbook with the base transmitting. The default is 30 minutes

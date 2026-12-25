@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Listen for serial payloads delivered by one SiK radio.
+"""
+Created by OpenAI GPT-6 (Codex) on 2026-12-24. This code was generated
+by AI and likely has not been reviewed by a human.
+
+Listen for serial payloads delivered by one SiK radio.
 
 Run from Sketchbook with pySerial installed and the serial port free.
 Without a NETID the script only reads the port. Reports go to stderr.

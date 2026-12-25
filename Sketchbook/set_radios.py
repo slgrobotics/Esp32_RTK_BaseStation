@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Configure a Holybro SiK V3 radio pair for an RTCM link.
+"""
+Created by OpenAI GPT-6 (Codex) on 2026-12-23. This code was generated
+by AI and likely has not been reviewed by a human.
+
+Configure a Holybro SiK V3 radio pair for an RTCM link.
 
 Requires Python 3.9+ and pyserial 3.5. Attach both antennas before power.
 Use two USB adapters for new or unpaired radios. With --remote, connect
