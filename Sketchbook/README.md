@@ -552,6 +552,33 @@ For a five-minute check on a different port with a custom output directory, run
 ```bash
 python3 test_rtcm.py --port /dev/ttyUSB1 --baud 57600 --minutes 5 --output ~/rtcm-tests
 ```
+or, for a 30-minute test:
+```
+python3 test_rtcm.py --minutes 30
+/dev/serial/by-id/usb-FTDI_FT230X_Basic_UART_D309D7BA-if00-port0 at 57600 baud, 1800s, output /home/sergei/radio-captures/rtcm-20261224T230809Z-xdwjlnou
+1.00 min | 48248 bytes | 312 valid | 1005=6 1077=60 1087=60 1097=60 1127=60 1230=6 4072=60 | complete=60/60 observed, ~60 expected | CRC rejects=0 | max silence=0.997s | USB disconnects total=0
+2.00 min | 48144 bytes | 310 valid | 1005=6 1077=60 1087=59 1097=59 1127=60 1230=6 4072=60 | complete=58/60 observed, ~60 expected | CRC rejects=1 | max silence=0.986s | USB disconnects total=0
+   ...
+29.00 min | 49067 bytes | 310 valid | 1005=6 1077=59 1087=59 1097=60 1127=60 1230=6 4072=60 | complete=58/60 observed, ~60 expected | CRC rejects=2 | max silence=0.986s | USB disconnects total=0
+30.00 min | 49035 bytes | 310 valid | 1005=6 1077=60 1087=60 1097=59 1127=59 1230=6 4072=60 | complete=59/60 observed, ~60 expected | CRC rejects=1 | max silence=0.982s | USB disconnects total=0
+Duration 1800.00s, 1466511 bytes, 814.7 bytes/s
+Valid frames 9316, expected ~9360, estimated missing 44 (0.47%)
+Type   Valid  Expected  Missing
+1005     180       180        0  
+1077    1790      1800       10  GPS
+1087    1787      1800       13  GLONASS
+1097    1788      1800       12  Galileo
+1127    1791      1800        9  BeiDou
+1230     180       180        0  
+4072    1800      1800        0  
+4072 subtype counts {1: 1800}
+Complete epochs 1766/1800 observed, ~1800 expected at 1 Hz
+Complete vs schedule 98.11%, estimated absent epochs 0
+Longest run of incomplete observed epochs 2
+Epochs by constellation count {4: 1766, 3: 24, 2: 10}
+CRC rejects 34, longest silence 1.042s, USB disconnects 0
+CHECK STREAM
+```
 
 Use the receiving radio’s UART baud rate. The script prints the capture
 directory at startup and reports every minute, even during silence. It
