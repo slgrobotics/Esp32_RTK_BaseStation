@@ -20,6 +20,7 @@ Back to [Main Project Home](https://github.com/slgrobotics/articubot_one/wiki)
   - [Hardware loopback](#hardware-loopback)
   - [Read the test results](#read-the-test-results)
 - [Check the correction streams](#check-the-correction-streams)
+  - [Best experimental settings for the 500 mW RTCM link](#best-experimental-settings-for-the-500-mw-rtcm-link)
   - [Capture live RTCM over USB](#capture-live-rtcm-over-usb)
   - [Interpret the RTCM reports](#interpret-the-rtcm-reports)
 
@@ -476,13 +477,55 @@ and 1230 every ten seconds. Verify actual output on each path separately.
   confirms the Internet path only. If bytes arrive without valid frames,
   check both serial links and the radio antennas.
 
-**Holybro SiK V3 500 mW radio test.** On both radios, we changed
+### Best experimental settings for the 500 mW RTCM link
+
+Use this configuration as Dragger’s baseline. It delivered our best
+30-minute **live RTCM** result with the Holybro SiK V3 500 mW pair.
+We verified the same 16 registers on the base station and receiver,
+both running RFD SiK 2.0 on HM-TRP.
+
+| Register | Parameter | Value on both radios |
+| --- | --- | --- |
+| S0 | FORMAT | 26 |
+| S1 | SERIAL_SPEED | 57 (57600 baud) |
+| S2 | AIR_SPEED | 128 kbps |
+| S3 | NETID | 234 (Dragger pair only) |
+| S4 | TXPOWER | 20 |
+| S5 | ECC | 0 |
+| S6 | MAVLINK | 0 |
+| S7 | OPPRESEND | 0 |
+| S8 | MIN_FREQ | 915000 kHz |
+| S9 | MAX_FREQ | 928000 kHz |
+| S10 | NUM_CHANNELS | 50 |
+| S11 | DUTY_CYCLE | 100% |
+| S12 | LBT_RSSI | 0 |
+| S13 | MANCHESTER | 0 |
+| S14 | RTSCTS | 0 |
+| S15 | MAX_WINDOW | 131 ms (upper limit) |
+
+After replacing the USB hub power supply, **9,325 of 9,360 frames**
+passed CRC checks (0.37% estimated loss). **1,776 of 1,800 epochs**
+contained all four constellations (98.67%). No epoch was entirely
+missing. The longest silence was 0.998 seconds, with no USB disconnects
+or apparent radio lockups. The tests did not isolate the effect of hub
+power or compare shorter transmission windows under identical conditions.
+
+To check the configurable settings through the receiving radio, run this
+preview from `Sketchbook` while the base radio is on. It briefly interrupts
+telemetry. The script preserves the other registers, including power and
+frequency limits. Use the table to check those separately.
+
+```bash
+python3 set_radios.py --remote --netid 234 --max-window 131
+```
+
+**Earlier trials.** On both radios, we changed
 `AIR_SPEED` from 64 to 128 kbps and `MAVLINK` from 1 to 0 for raw RTCM.
 We tested `ECC=1` and returned to `ECC=0`. The UART stayed at 57600 baud
 (`SERIAL_SPEED=57`). We saved the settings to EEPROM and verified them
 after rebooting both radios.
 
-The best two-minute run lost 0.80% of expected frames. Over 30 minutes at
+The best two-minute run lost 0.80% of expected frames. In an earlier 30-minute run at
 the workstation, 8,678 of 9,360 expected frames passed CRC checks (7.29%
 loss). All four constellations were present in 1,498 of 1,800 epochs
 (83.22%). No lockups occurred during that run, though earlier tests

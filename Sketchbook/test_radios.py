@@ -267,6 +267,10 @@ def run(args):
         first = inspect_radio(radios[0])
         peer = radios[1] if len(radios) == 2 else Radio(ports[0], remote=True)
         second = inspect_radio(peer)
+        # Radio.settings recovers truncated RTI5 replies before comparison.
+        if first["MAX_WINDOW"] != second["MAX_WINDOW"]:
+            print(f"Warning: MAX_WINDOW differs (local {first['MAX_WINDOW'][1]}, "
+                  f"peer {second['MAX_WINDOW'][1]})", file=sys.stderr)
         for key in ("NETID", "AIR_SPEED", "ECC", "MIN_FREQ", "MAX_FREQ", "NUM_CHANNELS", "MANCHESTER"):
             if first[key][1] != second[key][1]:
                 raise ValueError(f"Link setting mismatch: {key}")

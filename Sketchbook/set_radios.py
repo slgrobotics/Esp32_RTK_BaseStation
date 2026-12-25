@@ -89,13 +89,34 @@ class Radio:
             raise RuntimeError(f"{self.label} did not identify as a SiK radio. Check the link.")
         print(self.label, next(line for line in identity.splitlines() if "SiK" in line))
 
+    def read_register(self, index):
+        """Accept only a complete numeric reply, never a partial last line."""
+        for _ in range(3):
+            reply = self.query(f"S{index}?")
+            values = [line.strip() for line in reply.splitlines(keepends=True)
+                      if line.endswith(("\r", "\n")) and line.strip().isdigit()]
+            if len(values) == 1:
+                return int(values[0])
+        raise RuntimeError(f"{self.label} incomplete S{index} readback")
+
     def settings(self):
         for _ in range(3):
-            entries = [REGISTER.fullmatch(line.strip()) for line in self.query("I5").splitlines()]
+            # RTI5 can end mid-value (e.g. MAX_WINDOW=13 instead of 131).
+            lines = self.query("I5").splitlines(keepends=True)
+            entries = [REGISTER.fullmatch(line.strip()) for line in lines
+                       if line.endswith(("\r", "\n"))]
             records = [m.groups() for m in entries if m]
             config = {name: (int(index), int(value)) for index, name, value in records}
             indexes = {index for index, value in config.values()}
-            if (len(records) == len(config) == len(indexes)
+            if len(records) != len(config) or len(config) != len(indexes):
+                continue
+            if (self.prefix == "RT" and indexes == set(range(15))
+                    and "MAX_WINDOW" not in config):
+                # Both supported HM-TRP versions use S15 for MAX_WINDOW.
+                config["MAX_WINDOW"] = (15, self.read_register(15))
+                indexes.add(15)
+                print("Remote RTI5 incomplete. Read MAX_WINDOW directly via RTS15?.")
+            if (config.get("MAX_WINDOW", (None,))[0] == 15
                     and set(range(16)) <= indexes
                     and (set(TARGET) | set(LINK_KEYS)) <= config.keys()
                     and config.get("FORMAT", (None,))[0] == 0):
