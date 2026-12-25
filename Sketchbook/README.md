@@ -13,6 +13,7 @@ Back to [Main Project Home](https://github.com/slgrobotics/articubot_one/wiki)
 - [Run the base station](#run-the-base-station)
 - [Station email notifications](#station-email-notifications)
 - [Configure a pair of Holybro SiK radios](#configure-a-pair-of-holybro-sik-radios)
+- [Listen on a SiK NETID](#listen-on-a-sik-netid)
 - [Test the radio pair](#test-the-radio-pair)
   - [Two USB radios](#two-usb-radios)
   - [Payload size sweep](#payload-size-sweep)
@@ -209,20 +210,19 @@ apply the settings if the displayed changes look correct.
 
 ```bash
 cd ~/Esp32_RTK_BaseStation/Sketchbook
-python3 set_radios.py --netid 234 --max-window 131
-python3 set_radios.py --netid 234 --max-window 131 --apply
+python3 set_radios.py --netid 146 --max-window 131
+python3 set_radios.py --netid 146 --max-window 131 --apply
 ```
 
-**Choose one NETID (S3) per pair.** Dragger’s 500 mW pair uses **234**,
-chosen at random. The 100 mW pair uses **26**. Always specify the pair’s
-ID. Omitting `--netid` with `--apply` resets both radios to **25**, the
+**Choose one NETID (S3) per pair - avoid using the factory "25"**.
+Always specify the pair’s ID. Omitting `--netid` with `--apply` resets both radios to **25**, the
 factory default shared by many radios.
 
 For a new pair, pick an unused ID once, record it, and use it on both ends.
-For example, this command draws an ID from 0–255 excluding 25, 26 and 234.
+For example, this command draws a random ID from 0–255 excluding 25:
 
 ```bash
-python3 -c 'import secrets; print(secrets.choice(sorted(set(range(256)) - {25, 26, 234})))'
+python3 -c 'import secrets; print(secrets.choice(sorted(set(range(256)) - {25})))'
 ```
 
 A random ID reduces the chance of accidentally joining a nearby factory-default
@@ -275,12 +275,70 @@ turnarounds cost airtime. Very short windows may leave too little time to
 send a packet. Keep **131 ms** as the baseline. The baud sweeps alone do
 not establish that the window caused the missing bytes.
 
-To preview a 64 ms experiment on Dragger, run
-`python3 set_radios.py --netid 234 --max-window 64`. Adding `--apply`
+To preview a 64 ms experiment, run
+`python3 set_radios.py --netid 146 --max-window 64`. Adding `--apply`
 writes the full profile to both radios. Compare burst loss and delivery
 delay with the payload size sweep, then check actual RTCM reception.
-To restore the baseline, use `python3 set_radios.py --netid 234 --apply`.
+To restore the baseline, use `python3 set_radios.py --netid 146 --apply`.
 Omitting `--max-window` targets 131 ms even if a different value was saved.
+
+## Listen on a SiK NETID
+
+Use [netid_listen.py](https://github.com/slgrobotics/Esp32_RTK_BaseStation/blob/main/Sketchbook/netid_listen.py)
+to check whether one local radio receives payload bytes on a network.
+Install pySerial, connect the receiving radio and close other serial clients.
+With no NETID argument the script only reads the port. It defaults to
+`/dev/ttyUSB0` at 57600 baud and reports every five seconds until Ctrl+C.
+
+```bash
+cd ~/Esp32_RTK_BaseStation/Sketchbook
+python3 netid_listen.py
+```
+
+Use `-v` for a timestamped hex dump of every received byte. The dump goes
+to stdout, so you can save it while watching summaries on stderr.
+
+```bash
+python3 netid_listen.py -v --seconds 30 > traffic.hex
+python3 netid_listen.py --port /dev/ttyUSB1 --baud 57600 --interval 10
+```
+
+**Temporary network change.** To check NETID 25 for five minutes, run
+either form below. The second also displays the payload.
+
+```bash
+python3 netid_listen.py 25 --seconds 300
+python3 netid_listen.py --netid 25 --seconds 300 -v
+```
+
+Use an ID from 0 to 255. Start with saved settings. If the ID differs,
+the script backs up the local configuration under
+`~/.local/state/netid_listen/`, changes S3, saves to EEPROM and reboots.
+The listening timer starts after verification. On timeout or Ctrl+C,
+leave the radio connected until the script restores the original NETID,
+reboots and verifies every register. This interrupts the local link.
+The remote radio keeps its settings. Specifying the current ID briefly
+enters command mode without saving or rebooting.
+
+If power or USB fails during a change, reconnect the same radio and run
+the following command with the original port and baud options.
+
+```bash
+python3 netid_listen.py --restore
+```
+
+**Reading the results.** Each report shows elapsed time, bytes received
+during the interval, average bytes per second for that interval and the
+running total. After leaving command mode the listener excludes one exact
+leading `ATO\r\n` echo from both the byte count and hex dump. Without a
+NETID argument it preserves every byte.
+
+A nonzero count can include your own base station. Zero bytes means no
+payload reached the serial port during the test. Idle peers or radios with
+different air speeds, frequencies or ECC settings may go undetected.
+The radio can still transmit link management packets. Use this test only
+on authorized networks. To check correction quality, see
+[Capture live RTCM over USB](#capture-live-rtcm-over-usb).
 
 ## Test the radio pair
 
@@ -479,7 +537,7 @@ and 1230 every ten seconds. Verify actual output on each path separately.
 
 ### Best experimental settings for the 500 mW RTCM link
 
-Use this configuration as Dragger’s baseline. It delivered our best
+Use this configuration as a baseline. It delivered our best
 30-minute **live RTCM** result with the Holybro SiK V3 500 mW pair.
 We verified the same 16 registers on the base station and receiver,
 both running RFD SiK 2.0 on HM-TRP.
@@ -489,7 +547,7 @@ both running RFD SiK 2.0 on HM-TRP.
 | S0 | FORMAT | 26 |
 | S1 | SERIAL_SPEED | 57 (57600 baud) |
 | S2 | AIR_SPEED | 128 kbps |
-| S3 | NETID | 234 (Dragger pair only) |
+| S3 | NETID | 146 |
 | S4 | TXPOWER | 20 |
 | S5 | ECC | 0 |
 | S6 | MAVLINK | 0 |
@@ -516,7 +574,7 @@ telemetry. The script preserves the other registers, including power and
 frequency limits. Use the table to check those separately.
 
 ```bash
-python3 set_radios.py --remote --netid 234 --max-window 131
+python3 set_radios.py --remote --netid 146 --max-window 131
 ```
 
 **Earlier trials.** On both radios, we changed

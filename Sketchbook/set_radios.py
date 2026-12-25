@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Configure a Holybro SiK V3 radio pair for the Dragger RTCM link.
+"""Configure a Holybro SiK V3 radio pair for an RTCM link.
 
 Requires Python 3.9+ and pyserial 3.5. Attach both antennas before power.
 Use two USB adapters for new or unpaired radios. With --remote, connect
 only the first adapter and power the already linked second radio.
 
-    python3 set_radios.py --netid 234 --max-window 131  # preview both USB radios
+    python3 set_radios.py --netid 146 --max-window 131  # preview both USB radios
     python3 set_radios.py --netid 26 --apply  # independent pair on network 26
-    python3 set_radios.py --netid 234 --remote         # preview via AT and RT
-    python3 set_radios.py --netid 234 --remote --apply
+    python3 set_radios.py --netid 146 --remote         # preview via AT and RT
+    python3 set_radios.py --netid 146 --remote --apply
 
-NETID defaults to 25. Always specify 234 for Dragger or 26 for the second pair.
+NETID defaults to 25. Always specify your desired network ID.
 --max-window sets S15 on both radios in milliseconds (default 131).
 Command mode briefly interrupts telemetry. Stop all other serial clients.
 Only --apply changes settings. EEPROM writes are separate on each radio.
