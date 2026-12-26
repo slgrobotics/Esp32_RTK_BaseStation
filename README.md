@@ -1,5 +1,7 @@
 # ESP32 RTK Base Station
 
+> **Tip:** Check [this guide](https://github.com/slgrobotics/Esp32_RTK_BaseStation/blob/main/Sketchbook/README.md) for details.
+
 ## Sends u-blox ZED-F9P RTCM correction data to the rtk2go.com NTRIP caster.
 
 This is a heavily modified example of an NTRIP Server from the SparkFun GNSS Library v2.0 (u-blox F9P section).
@@ -32,8 +34,6 @@ See the `secrets.h` tab for credentials. Set your own values for your Wi-Fi netw
 *RTK2GO.com* requires you to register as a base station data provider. The process is easy and they usually respond within a few hours.
 
 Thank you for your interest.
-
-Check [this guide](https://github.com/slgrobotics/Esp32_RTK_BaseStation/blob/main/Sketchbook/README.md) for details.
 
 -- Sergei Grichine
 
