@@ -199,6 +199,8 @@ email is sent. Use a test mountpoint to avoid disrupting field users.
 
 ## Configure a pair of Holybro SiK radios
 
+> **Tip:** look for more useful scripts [here](https://github.com/slgrobotics/articubot_one/tree/lyrical/scripts/u-blox).
+
 Use `Sketchbook/set_radios.py` on a Linux workstation with Python 3.9+
 and pySerial 3.5 (`sudo apt install python3-serial` on Ubuntu). Attach
 both antennas before powering the radios. Close serial monitors and
