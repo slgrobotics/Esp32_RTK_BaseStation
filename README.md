@@ -43,3 +43,4 @@ Thank you for your interest.
 - http://rtk2go.com - RTK Casters home page
 - http://rtk2go.com:2101/SNIP::N-AGENT - agents list
 - http://rtk2go.com:2101/SNIP::STATUS - current status
+- https://content.u-blox.com/sites/default/files/documents/ZED-F9P-MovingBase_AppNote_UBX-19009093.pdf
